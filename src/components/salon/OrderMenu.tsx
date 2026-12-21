@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Receipt, Send } from 'lucide-react';
+import { ChevronLeft, Pencil, Receipt, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import PaymentPanel from '@/components/salon/PaymentPanel';
+import ItemEditor from '@/components/salon/ItemEditor';
 import { CartLines, MenuBoard, elapsed, money, useCart, useMenu } from '@/components/salon/MenuBoard';
+import { useAuth } from '@/components/auth/AuthProvider';
 import { isStaffSessionError, useStaff } from '@/components/auth/StaffProvider';
 import { shareTicket } from '@/lib/ticket';
 import { createClient } from '@/lib/supabase/browser';
@@ -19,6 +21,7 @@ import {
   sendOrder,
   type OpenOrder,
   type Product,
+  type SentItem,
   type TableInfo,
 } from '@/actions/order-actions';
 
@@ -32,8 +35,12 @@ export const ITEM_STATUS: Record<string, { label: string; className: string } | 
 
 export default function OrderMenu({ tableId }: { tableId: string }) {
   const router = useRouter();
+  const { role } = useAuth();
   const { staff, lock } = useStaff();
   const staffToken = staff?.token ?? null;
+  // Quitar o cambiar productos ya enviados: encargado o admin
+  const canEditSent = role === 'admin' || !!staff?.is_manager;
+  const [editItem, setEditItem] = useState<SentItem | null>(null);
 
   const menu = useMenu();
   const cart = useCart();
@@ -245,7 +252,7 @@ export default function OrderMenu({ tableId }: { tableId: string }) {
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 px-5 py-4 lg:overflow-y-auto">
-          {hasSentItems && <SentItems items={sentItems} />}
+          {hasSentItems && <SentItems items={sentItems} onEdit={canEditSent ? setEditItem : undefined} />}
 
           {!isPaying && (
             <section aria-label="Nuevo pedido">
@@ -368,27 +375,64 @@ export default function OrderMenu({ tableId }: { tableId: string }) {
           onSessionError={sessionError}
         />
       )}
+
+      {editItem && (
+        <ItemEditor
+          item={editItem}
+          products={menu.products}
+          onlyItem={sentItems.length === 1}
+          placeName={table.name}
+          staffToken={staffToken}
+          onClose={() => setEditItem(null)}
+          onDone={({ canceled, text }) => {
+            setEditItem(null);
+            setFeedback({ type: 'ok', text });
+            if (canceled) {
+              setOpenOrder(null);
+              setTable((t) => (t ? { ...t, status: 'free' } : t));
+            } else {
+              refreshOrder().catch(() => {});
+            }
+          }}
+          onSessionError={sessionError}
+        />
+      )}
     </div>
   );
 }
 
 // --- Piezas que también usa el mostrador ---------------------------------------
 
-export function SentItems({ items }: { items: OpenOrder['order_items'] }) {
+// onEdit (solo encargado o admin) muestra "Modificar" en cada producto
+export function SentItems({ items, onEdit }: { items: OpenOrder['order_items']; onEdit?: (item: SentItem) => void }) {
   return (
     <section aria-label="Enviado">
       <p className="text-[11px] font-extrabold tracking-[0.08em] text-slate-500">ENVIADO</p>
       <ul className="mt-2 space-y-2.5">
         {items.map((item) => {
           const st = ITEM_STATUS[item.status];
+          const name = item.products?.name ?? 'Producto';
           return (
             <li key={item.id} className="flex justify-between gap-3 text-sm">
               <span className="min-w-0 text-slate-700">
-                <strong className="text-slate-900">{item.quantity} ×</strong> {item.products?.name ?? 'Producto'}
+                <strong className="text-slate-900">{item.quantity} ×</strong> {name}
                 {item.notes && <span className="block text-xs italic text-slate-500">{item.notes}</span>}
                 {st && <span className={cn('mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-extrabold', st.className)}>{st.label}</span>}
               </span>
-              <span className="shrink-0 tabular-nums text-slate-700">{money(item.quantity * Number(item.unit_price ?? 0))}</span>
+              <span className="flex shrink-0 flex-col items-end gap-1.5">
+                <span className="tabular-nums text-slate-700">{money(item.quantity * Number(item.unit_price ?? 0))}</span>
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(item)}
+                    aria-label={`Quitar o cambiar ${name}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                    Modificar
+                  </button>
+                )}
+              </span>
             </li>
           );
         })}
