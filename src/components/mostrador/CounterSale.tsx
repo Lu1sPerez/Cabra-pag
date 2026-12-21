@@ -8,11 +8,12 @@ import { cn } from '@/lib/utils';
 import PaymentPanel from '@/components/salon/PaymentPanel';
 import { CartLines, MenuBoard, elapsed, money, useCart, useMenu } from '@/components/salon/MenuBoard';
 import { Feedback, SentItems } from '@/components/salon/OrderMenu';
+import ItemEditor from '@/components/salon/ItemEditor';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { isStaffSessionError, useStaff } from '@/components/auth/StaffProvider';
 import { createClient } from '@/lib/supabase/browser';
 import { useResync } from '@/hooks/useResync';
-import type { Product } from '@/actions/order-actions';
+import type { Product, SentItem } from '@/actions/order-actions';
 import {
   cancelCounterOrder,
   counterLabel,
@@ -38,6 +39,7 @@ export default function CounterSale() {
   const [working, setWorking] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [editItem, setEditItem] = useState<SentItem | null>(null);
   const [, setTick] = useState(0);
 
   // Evita dobles toques y que un refresco pise el cobro en curso
@@ -332,7 +334,7 @@ export default function CounterSale() {
           </header>
 
           <div className="min-h-0 flex-1 space-y-5 px-5 py-4 lg:overflow-y-auto">
-            {sentItems.length > 0 && <SentItems items={sentItems} />}
+            {sentItems.length > 0 && <SentItems items={sentItems} onEdit={isManager && paid === 0 ? setEditItem : undefined} />}
             <section aria-label="Productos nuevos">
               <p className="text-[11px] font-extrabold tracking-[0.08em] text-blue-600">{current ? 'AGREGAR' : 'PEDIDO'}</p>
               <CartLines cart={cart.cart} onQuantity={cart.changeQuantity} onNotes={cart.changeNotes} />
@@ -425,6 +427,31 @@ export default function CounterSale() {
             setPayOpen(false);
             resetToNew();
             refreshList();
+          }}
+          onSessionError={sessionError}
+        />
+      )}
+
+      {editItem && current && (
+        <ItemEditor
+          item={editItem}
+          products={menu.products}
+          onlyItem={sentItems.length === 1}
+          placeName={`Mostrador #${current.ticket_number}`}
+          staffToken={staffToken}
+          onClose={() => setEditItem(null)}
+          onDone={({ canceled, text }) => {
+            const id = current.id;
+            setEditItem(null);
+            if (canceled) {
+              resetToNew();
+            } else {
+              getCounterOrder(id)
+                .then((o) => (o ? setCurrent(o) : resetToNew()))
+                .catch((e) => console.error(e));
+            }
+            refreshList();
+            setFeedback({ type: 'ok', text });
           }}
           onSessionError={sessionError}
         />
