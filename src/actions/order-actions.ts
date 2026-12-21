@@ -9,6 +9,7 @@ export type TableInfo = { id: string; name: string; status: string };
 
 export type SentItem = {
   id: string;
+  product_id: string | null;
   quantity: number;
   notes: string | null;
   status: string;
@@ -104,7 +105,7 @@ export async function getOpenOrder(tableId: string) {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('orders')
-    .select('id, total, discount, discount_reason, created_at, order_items ( id, quantity, notes, status, unit_price, products ( name ) )')
+    .select('id, total, discount, discount_reason, created_at, order_items ( id, product_id, quantity, notes, status, unit_price, products ( name ) )')
     .eq('table_id', tableId)
     .eq('status', 'open')
     .order('created_at', { ascending: false })
@@ -247,6 +248,29 @@ export async function voidPayment(paymentId: string, staffToken: string | null) 
 }
 
 // Mesas abiertas con su consumo, para el salón
+// Quitar o cambiar un producto ya enviado (encargado o admin, con motivo, antes del primer pago).
+// Si se quita el último producto, la cuenta se anula y la mesa queda libre (canceled = true).
+export async function modifyOrderItem(input: {
+  itemId: string;
+  action: 'quitar' | 'cambiar';
+  quantity: number;
+  newProductId: string | null;
+  reason: string;
+  staffToken: string | null;
+}) {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('modify_order_item', {
+    p_item_id: input.itemId,
+    p_action: input.action,
+    p_quantity: input.quantity,
+    p_new_product_id: input.action === 'cambiar' ? input.newProductId : null,
+    p_reason: input.reason,
+    p_staff_token: input.staffToken,
+  });
+  if (error) throw error;
+  return data as { order_id: string; total: number; canceled: boolean };
+}
+
 export type OpenOrderSummary = {
   table_id: string;
   total: number;
