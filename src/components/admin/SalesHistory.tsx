@@ -367,6 +367,11 @@ export default function SalesHistory() {
                         <span className="flex flex-wrap items-baseline gap-x-2">
                           <strong className="text-slate-900">{r.table}</strong>
                           {r.staff.length > 0 && <span className="text-sm text-slate-500">{r.staff.join(', ')}</span>}
+                          {(r.order.changes ?? []).length > 0 && (
+                            <span className="rounded-md bg-cuenta/20 px-1.5 py-0.5 text-[11px] font-extrabold text-warn">
+                              {(r.order.changes ?? []).length === 1 ? '1 cambio' : `${(r.order.changes ?? []).length} cambios`}
+                            </span>
+                          )}
                         </span>
                         <span className="block truncate text-sm text-slate-500">{preview || 'Sin detalle de productos'}</span>
                       </span>
@@ -424,6 +429,46 @@ export default function SalesHistory() {
                             <dt className="font-bold text-slate-900">Total cobrado</dt>
                             <dd className="text-right font-display text-lg font-extrabold tabular-nums text-slate-900">{money(r.total)}</dd>
                           </dl>
+
+                          {(r.order.changes ?? []).length > 0 && (
+                            <div className="mt-4">
+                              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Cambios antes de cobrar</h3>
+                              <ul className="space-y-2">
+                                {(r.order.changes ?? []).map((c, idx) => {
+                                  const delta =
+                                    c.action === 'quitar'
+                                      ? -c.quantity * Number(c.from_unit_price)
+                                      : c.quantity * (Number(c.to_unit_price ?? 0) - Number(c.from_unit_price));
+                                  return (
+                                    <li key={idx} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                                      <div className="flex justify-between gap-2">
+                                        <span className="text-slate-900">
+                                          {c.action === 'quitar' ? 'Quitó ' : 'Cambió '}
+                                          <strong>
+                                            {c.quantity} {c.from_name}
+                                          </strong>
+                                          {c.action === 'cambiar' && (
+                                            <>
+                                              {' por '}
+                                              <strong>{c.to_name}</strong>
+                                            </>
+                                          )}
+                                        </span>
+                                        <span className="shrink-0 font-semibold tabular-nums">
+                                          {delta >= 0 ? '+ ' : '− '}
+                                          {money(round2(Math.abs(delta)))}
+                                        </span>
+                                      </div>
+                                      <div className="text-xs text-slate-500">
+                                        {timeOf(c.created_at)}
+                                        {c.staff ? ` · ${c.staff}` : ''} · Motivo: {c.reason}
+                                      </div>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          )}
                         </div>
 
                         <div className="space-y-3">
