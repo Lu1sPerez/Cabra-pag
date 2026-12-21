@@ -7,7 +7,7 @@ import { useStaff } from '@/components/auth/StaffProvider';
 
 // Secciones de Ajustes que también puede abrir el encargado con su PIN.
 // La base vuelve a controlar el permiso en cada consulta.
-export const MANAGER_SECTIONS = ['/admin/ventas', '/admin/gastos'];
+export const MANAGER_SECTIONS = ['/admin/ventas', '/admin/gastos', '/admin/productos'];
 
 export function isManagerSection(pathname: string) {
   return MANAGER_SECTIONS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
